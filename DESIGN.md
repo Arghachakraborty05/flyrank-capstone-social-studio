@@ -18,9 +18,9 @@ The system records publish attempts and uses an idempotency key for each variant
 
 The initial implementation uses three target platforms:
 
-- **Telegram** - real free publishing target using a Telegram bot.
-- **X** - mock adapter only; it records what would be published locally.
-- **LinkedIn** - mock adapter only; it records what would be published locally.
+- **Telegram (`telegram`)** - real free publishing target using a Telegram bot.
+- **X (`mock_x`)** - mock adapter only; it records what would be published locally.
+- **LinkedIn (`mock_linkedin`)** - mock adapter only; it records what would be published locally.
 
 X and LinkedIn are not connected to real accounts. The mock adapters demonstrate that the application can support additional platforms without changing the publishing business logic.
 
@@ -82,11 +82,11 @@ Each platform has a constraint profile. The application validates a generated or
 
 The initial profiles are:
 
-| Platform |  Maximum Length |     Tone     | Maximum Hashtags |
-|----------|-----------------|--------------|------------------|
-| Telegram | 4096 characters |  Informative |         5        |
-|    X     | 280 characters  |    Concise   |         3        |
-| LinkedIn | 3000 characters | Professional |         5        |
+|          Platform          |  Maximum Length |     Tone     | Maximum Hashtags |
+|----------------------------|-----------------|--------------|------------------|
+|   Telegram (`telegram`)    | 4096 characters |  Informative |         5        |
+|        X (`mock_x`)        | 280 characters  |    Concise   |         3        |
+| LinkedIn (`mock_linkedin`) | 3000 characters | Professional |         5        |
 
 ### Enforcement Rules
 
@@ -100,9 +100,9 @@ The system does not claim to perform perfect human-level tone classification. In
 
 The initial tone approach is:
 
-- **Telegram:** informative structure with an explanatory body.
-- **X:** concise structure with a short body and strict length enforcement.
-- **LinkedIn:** professional structure using a clear explanatory format and rejecting configured informal patterns.
+- **Telegram (`telegram`):** informative structure with an explanatory body.
+- **X (`mock_x`):** concise structure with a short body and strict length enforcement.
+- **LinkedIn (`mock_linkedin`):** professional structure using a clear explanatory format and rejecting configured informal patterns.
 
 Validation occurs before review. If a variant violates a constraint, validation fails and the response identifies the broken rule.
 
@@ -187,7 +187,8 @@ Stores the original blog post.
 |       `id`        |         Unique post identifier        |
 |   `source_type`   |          `url` or `markdown`          |
 |   `source_url`    | Original URL when the source is a URL |
-| `source_markdown` |         Stored source content         |
+|      `title`      |              Post title               |
+|     `content`     |      Stored source post content       |
 |   `created_at`    |          Creation timestamp           |
 
 The stored post is the single source of truth for generation.
@@ -560,7 +561,7 @@ Telegram     Mock X     Mock LinkedIn
 
 The registry keeps platform selection separate from campaign and scheduling logic.
 
-For example, changing the configured publisher from `telegram` to `mock_x` should allow the same approved campaign and scheduling workflow to use the mock publisher without changing the business logic.
+For example, changing the configured publisher from `telegram` to `mock_x` or `mock_linkedin` should allow the same approved campaign and scheduling workflow to use the mock publisher without changing the business logic.
 
 ### Adapter Contract
 
@@ -574,7 +575,7 @@ Each adapter must:
 
 ### Mock Adapter Behavior
 
-Mock X and Mock LinkedIn do not contact the real platforms.
+Mock X (`mock_x`) and Mock LinkedIn (`mock_linkedin`) do not contact the real platforms.
 
 They record:
 
@@ -716,7 +717,7 @@ The design anticipates the required acceptance probes:
    - The error clearly states that approval is required.
 
 4. **Approved scheduled publication**
-   - An approved Telegram variant is scheduled.
+   - An approved Telegram (`telegram`) variant is scheduled.
    - The worker publishes it to the real Telegram target.
    - Publish history records the result and external message ID when available.
 
@@ -726,7 +727,7 @@ The design anticipates the required acceptance probes:
    - Publish history shows the relevant attempt/result records.
 
 6. **Adapter swap**
-   - The configured publisher is changed from Telegram to a mock adapter.
+   - The configured publisher is changed from Telegram (`telegram`) to a mock adapter (`mock_x` or `mock_linkedin`).
    - The same campaign/scheduling flow uses the mock publisher.
    - No business-logic code is changed.
 

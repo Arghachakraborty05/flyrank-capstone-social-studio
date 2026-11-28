@@ -2,7 +2,7 @@
 
 A backend-focused social media campaign system that turns one stored blog post into platform-specific social media variants, validates platform constraints, supports human review, schedules approved variants, and publishes through interchangeable social publisher adapters.
 
-> **Implementation status:** Phase 1 (design and repository setup) and Phase 2 (database layer, core ORM models, post ingestion, multi-platform variant generation, constraint validation, and `tests/test_phase2.py`) are completed and committed. Review workflows, publisher adapters, persistent scheduling, and acceptance evidence (`AP-01`–`AP-06`) are being implemented phase by phase. This README distinguishes planned behavior from behavior that has actually been implemented and verified.
+> **Implementation status:** Phase 1 (design and repository setup) and Phase 2 (database layer, core ORM models, post ingestion, multi-platform variant generation, constraint validation, and `tests/test_phase2.py`) and Phase 3 (review workflow transitions with edit revalidation, scheduling guards on unapproved variants, and `tests/test_phase3.py`) are completed and committed, with acceptance probes `AP-01`–`AP-03` marked passed in `EVIDENCE.md`. Publisher adapters, persistent scheduling, crash/restart recovery, and remaining acceptance evidence (`AP-04`–`AP-06`) are being implemented phase by phase. This README distinguishes planned behavior from behavior that has actually been implemented and verified.
 
 ## Project goals
 
@@ -63,8 +63,8 @@ The application enforces configured platform rules in `app/services/constraints.
 | Platform | Maximum content length | Intended tone | Maximum hashtags |                         Publishing mode                           |
 |----------|------------------------|---------------|------------------|-------------------------------------------------------------------|
 | Telegram |     4096 characters    |  Informative  |        5         | Real Telegram Bot API target owned/controlled by the project user |
-|    X     |      280 characters    |    Concise    |        3         |                  Mock only; no real X publishing                  |
-| LinkedIn |     3000 characters    |  Professional |        5         |               Mock only; no real LinkedIn publishing              |
+|    X     |      280 characters    |    Concise    |        3         |             Mock only (`mock_x`); no real X publishing              |
+| LinkedIn |     3000 characters    |  Professional |        5         |      Mock only (`mock_linkedin`); no real LinkedIn publishing       |
 
 The implementation uses deterministic templates and testable structural checks for tone. It does not claim perfect human-level tone classification. A failed validation identifies the specific rule that was broken, such as maximum length (`max_length`), hashtag count (`max_hashtags`), or a configured tone-structure rule. Editing a variant must trigger validation again.
 
@@ -154,29 +154,115 @@ The project intentionally avoids PostgreSQL, Redis, Docker, React, microservices
 | 4 - Adapters and idempotency    | `SocialPublisher` interface, real Telegram adapter, mock X/LinkedIn adapters, and duplicate protection | Live Telegram delivery; idempotent repeated publication handling; and adapter swapping without business-logic changes |
 | 5 - Scheduling, history, and hardening | Persistent scheduler, worker restart/retry recovery, publish-attempt history, and final documentation | Worker restart recovery without duplicate app-level publication, and persisted attempt/outcome history |
 
-Repository setup, architecture design, the database layer, post ingestion, multi-platform variant generation, constraint validation, and initial automated tests are implemented and committed. Review workflows, publisher adapters, persistent scheduling, and the sample seed workflow are being added phase by phase. `EVIDENCE.md` tracks formal acceptance probes, and `BUILDLOG.md` records development progress and AI assistance. Planned functionality is not considered complete until fully implemented and verified.
+Repository setup, architecture design, the database layer, post ingestion, multi-platform variant generation, constraint validation, review workflows, scheduling guards, and automated tests (`tests/test_phase2.py`, `tests/test_phase3.py`) have been implemented, verified, and committed, with acceptance probes `AP-01`–`AP-03` marked passed in `EVIDENCE.md`. Publisher adapters, persistent scheduling, crash/restart recovery, remaining acceptance probes (`AP-04`–`AP-06`), and the sample seed workflow are being added phase by phase. `EVIDENCE.md` tracks formal acceptance probes, and `BUILDLOG.md` records development progress and AI assistance. Planned functionality is not considered complete until fully implemented and verified.
 
-## Setup and run
+## Setup, Installation and Testing
 
 ### Current repository state
 
-The repository includes the design baseline, project configuration, database layer (`app/database.py`, `app/models.py`), FastAPI application entry point (`app/main.py`), Phase 2 ingestion/generation/validation routes (`app/routers/posts.py`, `app/schemas.py`, `app/services/constraints.py`, `app/services/generator.py`), and Phase 2 automated tests (`tests/test_phase2.py`). Review, scheduling, publisher adapters, and the sample seed workflow (`python -m app.seed`) are pending in Phases 3–5.
+The repository includes the design baseline, project configuration, database layer (`app/database.py`, `app/models.py`), FastAPI application entry point (`app/main.py`), Phase 2 ingestion/generation/validation modules (`app/routers/posts.py`, `app/schemas.py`, `app/services/constraints.py`, `app/services/generator.py`), Phase 3 review workflow and scheduling guard logic (`app/routers/variants.py`, `app/schemas.py`), and automated tests (`tests/test_phase2.py`, `tests/test_phase3.py`). Publisher adapters, persistent scheduling, crash/restart recovery, and the sample seed workflow (`python -m app.seed`) are pending in Phases 4–5.
 
-## Running the Phase 2 API and tests
+### Prerequisites
 
-1. **Activate your Python 3.12 environment and install dependencies:**
+> **This project was developed and tested with Python 3.12.14.**
+>
+> **For consistent behavior and to avoid dependency or version conflicts, Python 3.12 is recommended.**
+>
+> **Ensure Conda (Miniconda or Anaconda) installed — *or* have Python 3.12 pre-installed if using `venv`.**
+
+#### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Arghachakraborty05/flyrank-capstone-social-studio.git
+```
+
+Navigate to the project directory:
+
+```bash
+cd flyrank-capstone-social-studio
+```
+
+#### 2. Create a Virtual Environment
+
+Creating a dedicated virtual environment isolates project dependencies and prevents conflicts with other Python projects. Because Python 3.12 security releases on `python.org` are published as source-only archives without standalone binary installers, using **Conda** is the easiest way to provision **Python 3.12** directly.
+
+Choose **one** of the following methods.
+
+**Option 1 — Using Conda (Recommended)**
+
+Create a Conda environment with **Python 3.12:**
+
+```bash
+conda create -n socialstudio python=3.12
+```
+
+Activate the environment:
+
+```bash
+conda activate socialstudio
+```
+
+**Option 2 — Using Python `venv` (Windows, with an existing Python 3.12 installation)**
+
+Create the virtual environment using **Python 3.12:**
+
+```bash
+py -3.12 -m venv socialstudio
+```
+
+Activate the virtual environment:
+
+```bash
+socialstudio\Scripts\activate
+```
+
+**Option 3 — Using Python `venv` (Linux / macOS, with an existing Python 3.12 installation)**
+
+Create the virtual environment using **Python 3.12:**
+
+```bash
+python3.12 -m venv socialstudio
+```
+
+Activate the virtual environment:
+
+```bash
+source socialstudio/bin/activate
+```
+
+#### 3. Verify the Python Version
+
+After activating the environment, verify that the expected Python interpreter **(Python 3.12)** is active:
+
+```bash
+python --version
+```
+
+Expected output (any `3.12.x` release, such as `3.12.14` or newer):
+
+```plaintext
+Python 3.12.x
+```
+
+#### 4. Install Project Dependencies
+
+Once the `socialstudio` environment is activated, install all required packages:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-2. **Create a local .env from .env.example if needed:**
+#### 5. Configure Environment Variables
+
+Create a local `.env` file from `.env.example` if needed:
 
 ```bash
 cp .env.example .env
 ```
 
-3. **Start the FastAPI server:**
+#### 6. Start the FastAPI Server
+
+Start the application server:
 
 ```bash
 uvicorn app.main:app --reload
@@ -184,18 +270,33 @@ uvicorn app.main:app --reload
 
 The API will run at:
 
-`http://127.0.0.1:8000`
+```plaintext
+http://127.0.0.1:8000
+```
 
-Inspect interactive docs at:
+Inspect interactive API documentation at:
 
-`http://127.0.0.1:8000/docs`
+```plaintext
+http://127.0.0.1:8000/docs
+```
 
-4. **Run the Phase 2 automated test suite:**
+#### 7. Run the Automated Test Suite
+
+With the `socialstudio` environment active in your terminal, execute the verified Phase 2 and Phase 3 test suites (`tests/test_phase2.py`, `tests/test_phase3.py`):
+
+**Linux / macOS / Git Bash**
 
 ```bash
-PYTHONPATH=. pytest -v
+PYTHONPATH=. python -m pytest -v
 ```
-Instructions for sample data seeding (`python -m app.seed`), live Telegram adapter testing, and acceptance probes (`AP-01`–`AP-06`) will be added as Phases 3–5 are implemented and verified.
+
+**Windows (PowerShell)**
+
+```powershell
+$env:PYTHONPATH="."; python -m pytest -v
+```
+
+Instructions for sample data seeding (`python -m app.seed`), live Telegram adapter testing, and remaining acceptance probes (`AP-04`–`AP-06`) will be added as Phases 4–5 are implemented and verified.
 
 ## Configuration and secrets
 
@@ -217,7 +318,7 @@ A real Telegram test requires a bot token and a Telegram destination that the bo
 3. Returning a clear 4xx response when scheduling an unapproved variant.
 4. Scheduling an approved Telegram variant and recording the live result and external ID when available.
 5. Interrupting and restarting worker processing and checking persistent schedule/history state and duplicate protection.
-6. Switching to `mock_x` and publishing through the same workflow without changing business logic.
+6. Switching to `mock_x` or `mock_linkedin` and publishing through the same workflow without changing business logic.
 
 Only results actually observed from the implementation are recorded as passing. A test that has not run or an acceptance probe that has not been demonstrated remains marked pending or failed, not described as successful.
 
