@@ -64,3 +64,27 @@ class ScheduleSlotRead(BaseModel):
     status: str
 
     model_config = {"from_attributes": True}
+
+class PublishResultResponse(BaseModel):
+    idempotent_replay: bool
+    status: str
+    attempt_id: int
+    external_id: str | None = None
+    platform: str
+    idempotency_key: str
+    preview: str | None = None
+    error_message: str | None = None
+
+
+class PublishAttemptRead(BaseModel):
+    id: int
+    variant_id: int
+    schedule_slot_id: int
+    platform: str
+    idempotency_key: str
+    attempted_at: datetime
+    status: str
+    external_id: str | None = None
+    error_message: str | None = None
+
+    model_config = {"from_attributes": True}
