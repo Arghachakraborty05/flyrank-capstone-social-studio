@@ -235,7 +235,7 @@ Records each publication attempt and its result.
 |    `variant_id`    |               Published variant                |
 | `schedule_slot_id` |                Related schedule                |
 |     `platform`     |                Target platform                 |
-|  `idempotency_key` |              Idempotency key used              |
+|  `idempotency_key` |      Idempotency key used for the attempt      |
 |   `attempted_at`   |               Attempt timestamp                |
 |      `status`      |           Success or failure state             |
 |    `external_id`   | Platform publication identifier when available |

@@ -2,7 +2,7 @@
 
 A backend-focused social media campaign system that turns one stored blog post into platform-specific social media variants, validates platform constraints, supports human review, schedules approved variants, and publishes through interchangeable social publisher adapters.
 
-> **Implementation status:** Phase 1 (design and repository setup) and Phase 2 (database layer, core ORM models, post ingestion, multi-platform variant generation, constraint validation, and `tests/test_phase2.py`) and Phase 3 (review workflow transitions with edit revalidation, scheduling guards on unapproved variants, and `tests/test_phase3.py`) are completed and committed, with acceptance probes `AP-01`–`AP-03` marked passed in `EVIDENCE.md`. Publisher adapters, persistent scheduling, crash/restart recovery, and remaining acceptance evidence (`AP-04`–`AP-06`) are being implemented phase by phase. This README distinguishes planned behavior from behavior that has actually been implemented and verified.
+> **Implementation status:** Phase 1 (design and repository setup), Phase 2 (database layer, core ORM models, post ingestion, multi-platform variant generation, constraint validation, and `tests/test_phase2.py`), Phase 3 (review workflow transitions with edit revalidation, scheduling guards on unapproved variants, and `tests/test_phase3.py`), and Phase 4 (publisher adapters, registry, idempotent publish execution, publish-history endpoints, and `tests/test_phase4.py`) are completed and committed, with acceptance probes `AP-01`–`AP-04` and `AP-06` marked passed in `EVIDENCE.md`. Automated due-time scheduling, worker crash/restart recovery, duplicate protection under restarts, and remaining acceptance evidence (`AP-05`) are being implemented in Phase 5. This README distinguishes planned behavior from behavior that has actually been implemented and verified.
 
 ## Project goals
 
@@ -81,7 +81,7 @@ class SocialPublisher(ABC):
         raise NotImplementedError
 ```
 
-The application will call the interface through a publisher registry. `TelegramPublisher` will perform real publishing to a configured Telegram target. `MockXPublisher` and `MockLinkedInPublisher` will persist local mock results and previews without contacting those platforms. Switching the configured adapter will not require changing campaign, review, or scheduling business logic.
+The application calls the interface through a publisher registry. `TelegramPublisher` performs real publishing to a configured Telegram target. `MockXPublisher` and `MockLinkedInPublisher` persist local mock results and previews without contacting those platforms. Switching the configured adapter does not require changing campaign, review, or scheduling business logic.
 
 ### Persistent records
 
@@ -134,7 +134,7 @@ FastAPI's interactive API documentation is available at `/docs` when the applica
 - Python 3.12
 - FastAPI
 - SQLite and SQLAlchemy
-- APScheduler with a persistent SQLAlchemy job store
+- APScheduler with a durable SQLAlchemy job store
 - Requests for HTTP calls
 - Pytest and Httpx for automated API testing
 - Environment variables loaded from `.env`
@@ -152,15 +152,15 @@ The project intentionally avoids PostgreSQL, Redis, Docker, React, microservices
 | 2 - Ingestion and generation    | Database layer, ORM models, URL/Markdown ingestion, multi-platform variant generation, and constraint enforcement | One stored post generates distinct platform variants; invalid content is blocked with a named rule |
 | 3 - Review workflow             | `draft`/`approved`/`rejected` states, edit with revalidation, approve/reject endpoints, and scheduling guard | Unapproved variants cannot be scheduled; valid approved variants can be scheduled |
 | 4 - Adapters and idempotency    | `SocialPublisher` interface, real Telegram adapter, mock X/LinkedIn adapters, and duplicate protection | Live Telegram delivery; idempotent repeated publication handling; and adapter swapping without business-logic changes |
-| 5 - Scheduling, history, and hardening | Persistent scheduler, worker restart/retry recovery, publish-attempt history, and final documentation | Worker restart recovery without duplicate app-level publication, and persisted attempt/outcome history |
+| 5 - Scheduling, history, and hardening | Durable scheduler, worker restart/retry recovery, publish-attempt history, and final documentation | Worker restart recovery without duplicate app-level publication, and persisted attempt/outcome history |
 
-Repository setup, architecture design, the database layer, post ingestion, multi-platform variant generation, constraint validation, review workflows, scheduling guards, and automated tests (`tests/test_phase2.py`, `tests/test_phase3.py`) have been implemented, verified, and committed, with acceptance probes `AP-01`–`AP-03` marked passed in `EVIDENCE.md`. Publisher adapters, persistent scheduling, crash/restart recovery, remaining acceptance probes (`AP-04`–`AP-06`), and the sample seed workflow are being added phase by phase. `EVIDENCE.md` tracks formal acceptance probes, and `BUILDLOG.md` records development progress and AI assistance. Planned functionality is not considered complete until fully implemented and verified.
+Repository setup, architecture design, the database layer, post ingestion, multi-platform variant generation, constraint validation, review workflows, scheduling guards, publisher adapters, registry, idempotent publish execution, publish-history endpoints, and automated tests (`tests/test_phase2.py`, `tests/test_phase3.py`, `tests/test_phase4.py`) have been implemented, verified, and committed, with acceptance probes `AP-01`–`AP-04` and `AP-06` marked passed in `EVIDENCE.md`. Automated due-time scheduling, worker crash/restart recovery, duplicate protection under restarts, remaining acceptance probe (`AP-05`), and the sample seed workflow are being added in Phase 5. `EVIDENCE.md` tracks formal acceptance probes, and `BUILDLOG.md` records development progress and AI assistance. Planned functionality is not considered complete until fully implemented and verified.
 
 ## Setup, Installation and Testing
 
 ### Current repository state
 
-The repository includes the design baseline, project configuration, database layer (`app/database.py`, `app/models.py`), FastAPI application entry point (`app/main.py`), Phase 2 ingestion/generation/validation modules (`app/routers/posts.py`, `app/schemas.py`, `app/services/constraints.py`, `app/services/generator.py`), Phase 3 review workflow and scheduling guard logic (`app/routers/variants.py`, `app/schemas.py`), and automated tests (`tests/test_phase2.py`, `tests/test_phase3.py`). Publisher adapters, persistent scheduling, crash/restart recovery, and the sample seed workflow (`python -m app.seed`) are pending in Phases 4–5.
+The repository includes the design baseline, project configuration, database layer (`app/database.py`, `app/models.py`), FastAPI application entry point (`app/main.py`), Phase 2 ingestion/generation/validation modules (`app/routers/posts.py`, `app/schemas.py`, `app/services/constraints.py`, `app/services/generator.py`), Phase 3 review workflow and scheduling guard logic (`app/routers/variants.py`, `app/schemas.py`), Phase 4 publisher adapters, registry, publish service, and publish/history routes (`app/publishers/base.py`, `app/publishers/telegram.py`, `app/publishers/mocks.py`, `app/publishers/registry.py`, `app/services/publisher_service.py`, `app/routers/publish.py`, `app/schemas.py`), and automated tests (`tests/test_phase2.py`, `tests/test_phase3.py`, `tests/test_phase4.py`). Automated due-time scheduling, worker crash/restart recovery, duplicate protection under restarts, and the sample seed workflow (`python -m app.seed`) are pending in Phase 5.
 
 ### Prerequisites
 
@@ -282,7 +282,7 @@ http://127.0.0.1:8000/docs
 
 #### 7. Run the Automated Test Suite
 
-With the `socialstudio` environment active in your terminal, execute the verified Phase 2 and Phase 3 test suites (`tests/test_phase2.py`, `tests/test_phase3.py`):
+With the `socialstudio` environment active in your terminal, execute the verified Phase 2, Phase 3, and Phase 4 test suites (`tests/test_phase2.py`, `tests/test_phase3.py`, `tests/test_phase4.py`):
 
 **Linux / macOS / Git Bash**
 
@@ -296,7 +296,7 @@ PYTHONPATH=. python -m pytest -v
 $env:PYTHONPATH="."; python -m pytest -v
 ```
 
-Instructions for sample data seeding (`python -m app.seed`), live Telegram adapter testing, and remaining acceptance probes (`AP-04`–`AP-06`) will be added as Phases 4–5 are implemented and verified.
+Instructions for sample data seeding (`python -m app.seed`) and remaining acceptance probe (`AP-05`) will be added as Phase 5 is implemented and verified.
 
 ## Configuration and secrets
 
@@ -317,7 +317,7 @@ A real Telegram test requires a bot token and a Telegram destination that the bo
 2. Blocking a deliberately invalid variant and naming its broken rule.
 3. Returning a clear 4xx response when scheduling an unapproved variant.
 4. Scheduling an approved Telegram variant and recording the live result and external ID when available.
-5. Interrupting and restarting worker processing and checking persistent schedule/history state and duplicate protection.
+5. Interrupting and restarting worker processing and checking durable schedule/history state and duplicate protection.
 6. Switching to `mock_x` or `mock_linkedin` and publishing through the same workflow without changing business logic.
 
 Only results actually observed from the implementation are recorded as passing. A test that has not run or an acceptance probe that has not been demonstrated remains marked pending or failed, not described as successful.
