@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 load_dotenv()
@@ -30,6 +30,16 @@ SessionLocal = sessionmaker(
 
 class Base(DeclarativeBase):
     pass
+
+def ensure_sqlite_indexes(db_engine=engine) -> None:
+    if db_engine.dialect.name == "sqlite":
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_publish_attempts_success_key "
+                    "ON publish_attempts (idempotency_key) WHERE status = 'success'"
+                )
+            )
 
 def get_db():
     db = SessionLocal()

@@ -1,11 +1,13 @@
 from datetime import timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import ScheduleSlot, Variant
 from app.schemas import ScheduleSlotRead, ScheduleVariantRequest, VariantRead, VariantUpdateRequest
 from app.services.constraints import ConstraintViolationError, validate_variant_content
+from app.services.scheduler import schedule_slot_job
 
 router = APIRouter(prefix="/api/variants", tags=["variant-review-and-scheduling"])
 
@@ -99,6 +101,7 @@ def reject_variant(variant_id: int, db: Session = Depends(get_db)) -> Variant:
 def schedule_variant(
     variant_id: int,
     payload: ScheduleVariantRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> ScheduleSlot:
     variant = _get_variant_or_404(variant_id, db)
@@ -144,6 +147,22 @@ def schedule_variant(
         status="scheduled",
     )
     db.add(slot)
-    db.commit()
-    db.refresh(slot)
+    try:
+        db.commit()
+        db.refresh(slot)
+    except IntegrityError:
+        db.rollback()
+        existing_after_race = (
+            db.query(ScheduleSlot)
+            .filter(ScheduleSlot.idempotency_key == idempotency_key)
+            .first()
+        )
+        if existing_after_race is None:
+            raise
+        slot = existing_after_race
+
+    scheduler = getattr(request.app.state, "scheduler", None)
+    if scheduler is not None and scheduler.running:
+        schedule_slot_job(scheduler=scheduler, slot=slot)
+        
     return slot

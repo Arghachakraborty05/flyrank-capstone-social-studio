@@ -138,6 +138,19 @@ class ScheduleSlot(Base):
         nullable=False
     )
 
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        nullable=False,
+    )
+
     variant: Mapped["Variant"] = relationship(
         back_populates="schedule_slots"
     )

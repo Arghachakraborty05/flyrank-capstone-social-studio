@@ -28,7 +28,7 @@ def publish_schedule_slot(
         .order_by(PublishAttempt.id.desc())
         .first()
     )
-    if existing_success:
+    if existing_success or slot.status == "published":
         if slot.status != "published":
             slot.status = "published"
         if variant.status != "published":
@@ -37,9 +37,9 @@ def publish_schedule_slot(
         return {
             "idempotent_replay": True,
             "status": "published",
-            "attempt_id": existing_success.id,
-            "external_id": existing_success.external_id,
-            "platform": existing_success.platform,
+            "attempt_id": existing_success.id if existing_success else None,
+            "external_id": existing_success.external_id if existing_success else None,
+            "platform": existing_success.platform if existing_success else variant.platform,
             "idempotency_key": slot.idempotency_key,
         }
 
@@ -48,14 +48,50 @@ def publish_schedule_slot(
             f"Cannot publish variant in '{variant.status}' status. Variant must be 'approved'."
         )
 
+    claimed = (
+        db.query(ScheduleSlot)
+        .filter(
+            ScheduleSlot.id == slot.id,
+            ScheduleSlot.status.in_(["scheduled", "failed"]),
+        )
+        .update({"status": "processing"}, synchronize_session=False)
+    )
+    db.commit()
+    db.refresh(slot)
+
+    if claimed == 0:
+        existing_after = (
+            db.query(PublishAttempt)
+            .filter(
+                PublishAttempt.idempotency_key == slot.idempotency_key,
+                PublishAttempt.status == "success",
+            )
+            .order_by(PublishAttempt.id.desc())
+            .first()
+        )
+        if existing_after or slot.status == "published":
+            return {
+                "idempotent_replay": True,
+                "status": "published",
+                "attempt_id": existing_after.id if existing_after else None,
+                "external_id": existing_after.external_id if existing_after else None,
+                "platform": existing_after.platform if existing_after else variant.platform,
+                "idempotency_key": slot.idempotency_key,
+            }
+        return {
+            "idempotent_replay": True,
+            "status": slot.status,
+            "attempt_id": None,
+            "external_id": None,
+            "platform": variant.platform,
+            "idempotency_key": slot.idempotency_key,
+        }
+
     adapter = publisher or resolve_publisher_for_variant(
         variant_platform=variant.platform,
         override_adapter=override_adapter,
     )
     target_platform = getattr(adapter, "platform", variant.platform)
-
-    slot.status = "processing"
-    db.commit()
 
     try:
         result = adapter.publish(content=variant.content, idempotency_key=slot.idempotency_key)

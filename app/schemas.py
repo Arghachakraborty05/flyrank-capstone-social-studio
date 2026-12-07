@@ -53,8 +53,13 @@ class VariantUpdateRequest(BaseModel):
 
 
 class ScheduleVariantRequest(BaseModel):
-    scheduled_at: datetime
-
+    scheduled_at: datetime = Field( 
+        ...,
+        description=(
+            "Target publication timestamp (ISO-8601). Timezone-aware values are "
+            "normalized to UTC; naive timestamps are interpreted as UTC."
+        ),
+    )
 
 class ScheduleSlotRead(BaseModel):
     id: int
@@ -62,6 +67,8 @@ class ScheduleSlotRead(BaseModel):
     scheduled_at: datetime
     idempotency_key: str
     status: str
+    created_at: datetime
+    updated_at: datetime
 
     model_config = {"from_attributes": True}
 
